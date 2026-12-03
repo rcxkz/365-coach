@@ -92,6 +92,22 @@ describe("composeFallbackSession", () => {
     expect(exercise.note).toBe("Full hang.");
   });
 
+  it("swaps to different exercises when asked for a different session", () => {
+    const first = composeFallbackSession(TEMPLATE, sectionsFor(1));
+    const again = composeFallbackSession(
+      TEMPLATE,
+      sectionsFor(1),
+      first.map((e) => e.libraryExerciseId),
+    );
+    expect(again[0].libraryExerciseId).not.toBe(first[0].libraryExerciseId);
+  });
+
+  it("keeps a repeat rather than leave a slot empty", () => {
+    const only = [{ section: SECTION, candidates: [{ exercise: POOL[0], cautions: [] }] }];
+    const [exercise] = composeFallbackSession(TEMPLATE, only, [POOL[0].id]);
+    expect(exercise.libraryExerciseId).toBe(POOL[0].id);
+  });
+
   it("never repeats an exercise across slots", () => {
     const exercises = composeFallbackSession(TEMPLATE, sectionsFor(3));
     const ids = exercises.map((e) => e.libraryExerciseId);

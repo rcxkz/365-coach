@@ -156,9 +156,21 @@ export async function resuggestSession(date: string): Promise<void> {
   );
   if (logged) redirect(`${base}${join}resuggest=logged`);
 
-  await generateDay(date);
+  const before = workout.exercises.flatMap((exercise) =>
+    exercise.libraryExerciseId
+      ? [{ libraryExerciseId: exercise.libraryExerciseId, name: exercise.name }]
+      : [],
+  );
+  await generateDay(date, { swapOut: before });
   refresh();
-  redirect(`${base}${join}resuggest=done`);
+  // When the gated list had nothing else to offer, say so rather than
+  // claim a change that didn't happen.
+  const after = await getWorkoutByDate(date);
+  const oldIds = new Set(before.map((exercise) => exercise.libraryExerciseId));
+  const changed = after?.exercises.some(
+    (exercise) => !exercise.libraryExerciseId || !oldIds.has(exercise.libraryExerciseId),
+  );
+  redirect(`${base}${join}resuggest=${changed ? "done" : "same"}`);
 }
 
 export async function addPainFlagAction(

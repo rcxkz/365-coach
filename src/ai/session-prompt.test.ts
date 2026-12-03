@@ -120,4 +120,11 @@ describe("buildSessionPrompt", () => {
     expect(prompt).not.toContain("Currently flagged pain");
     expect(prompt).not.toContain("Recent training");
   });
+
+  it("asks for different exercises when swapping a session", () => {
+    const prompt = buildSessionPrompt(context({ swapOut: ["Pull-Up", "Dip"] }));
+    expect(prompt).toContain("different session");
+    expect(prompt).toContain("Pull-Up, Dip");
+    expect(buildSessionPrompt(context())).not.toContain("different session");
+  });
 });

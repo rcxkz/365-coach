@@ -27,6 +27,8 @@ export interface SessionPromptContext {
   comingBack?: string;
   /** The user's session length (Phase 15); the template's when absent. */
   sessionMinutes?: number;
+  /** The session they asked to swap out: pick differently where the lists allow. */
+  swapOut?: string[];
 }
 
 export function buildSessionPrompt(ctx: SessionPromptContext): string {
@@ -56,6 +58,11 @@ export function buildSessionPrompt(ctx: SessionPromptContext): string {
   if (ctx.recentSessions.length) {
     parts.push(
       `Recent training:\n${ctx.recentSessions.map((w) => `- ${w}`).join("\n")}`,
+    );
+  }
+  if (ctx.swapOut?.length) {
+    parts.push(
+      `They asked for a different session today. Choose other exercises than these wherever the lists offer one, and keep it just as safe: ${ctx.swapOut.join(", ")}.`,
     );
   }
   if (ctx.comingBack) {

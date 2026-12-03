@@ -81,6 +81,14 @@ export type GenerateDayResult =
     }
   | { ok: false; reason: "error" };
 
+export interface GenerateDayOptions {
+  /**
+   * The session being swapped out ("suggest a different one"): both
+   * paths steer away from these exercises where the gated lists allow.
+   */
+  swapOut?: { libraryExerciseId: string; name: string }[];
+}
+
 /**
  * Durable-artifact generation (design D2): plans are written to the
  * database; the UI only ever reads the database.
@@ -93,6 +101,7 @@ export type GenerateDayResult =
  */
 export async function generateDay(
   targetDate: string,
+  options: GenerateDayOptions = {},
 ): Promise<GenerateDayResult> {
   try {
     const [pause, { profile }] = await Promise.all([getOpenPause(), getProfile()]);
@@ -126,7 +135,7 @@ export async function generateDay(
     if (plan.readiness.level !== "red") {
       fallbackReason = getAi() ? "ai_unavailable" : "not_configured";
       try {
-        const title = await tryAiSession(targetDate, plan);
+        const title = await tryAiSession(targetDate, plan, options);
         if (title) return { ok: true, title, mode: "ai" };
       } catch (error) {
         console.error("generateDay: AI path failed, using rotation", error);
@@ -134,7 +143,7 @@ export async function generateDay(
       }
     }
 
-    const title = await writeRulesOnlyPlan(targetDate, plan);
+    const title = await writeRulesOnlyPlan(targetDate, plan, options);
     return { ok: true, title, mode: "fallback", fallbackReason };
   } catch (error) {
     console.error("generateDay failed", error);
@@ -401,6 +410,7 @@ function validateSelection(
 async function tryAiSession(
   targetDate: string,
   plan: PlanInputs,
+  options: GenerateDayOptions,
 ): Promise<string | null> {
   const client = getAi();
   if (!client) return null;
@@ -418,6 +428,7 @@ async function tryAiSession(
     progressionCalls: plan.progressionCalls,
     comingBack: plan.comeback ? comingBackPrompt(plan.comeback) : undefined,
     sessionMinutes: plan.sessionMinutes,
+    swapOut: options.swapOut?.map((exercise) => exercise.name),
   });
 
   const voice = fitnessVoice((await getProfile()).profile);
@@ -470,9 +481,14 @@ async function tryAiSession(
 async function writeRulesOnlyPlan(
   targetDate: string,
   plan: PlanInputs,
+  options: GenerateDayOptions = {},
 ): Promise<string> {
   const composed = easeForReturn(
-    composeFallbackSession(plan.template, plan.sections),
+    composeFallbackSession(
+      plan.template,
+      plan.sections,
+      options.swapOut?.map((exercise) => exercise.libraryExerciseId),
+    ),
     plan,
   );
   // A 30-minute setup gets the shortened core the session already marks.

@@ -42,7 +42,8 @@ const LIBRARY_BY_ID = new Map(EXERCISE_LIBRARY.map((exercise) => [exercise.id, e
 const RESUGGEST_NOTICE: Record<string, string> = {
   logged:
     "Sets are already logged for this one, so it stays put — swapping it now would delete them. Shorten it or adjust it from the check-in instead.",
-  done: "Different session, same rotation slot. Nothing lost.",
+  done: "Here's a different take on the same session: new exercises, same aim. Nothing lost.",
+  same: "Today's options are narrow (equipment, or what you're protecting), so this is still the best fit. Adjust it from the check-in if you'd like it lighter.",
 };
 
 export default async function WorkoutPage({

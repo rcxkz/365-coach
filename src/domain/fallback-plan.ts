@@ -73,9 +73,14 @@ function pickCandidate(
   usedIds: Set<string>,
   gentle: boolean,
   preferredCategories: ExerciseCategory[],
+  avoidIds: ReadonlySet<string>,
 ): Candidate | null {
-  const fresh = candidates.filter((c) => !usedIds.has(c.exercise.id));
-  if (fresh.length === 0) return null;
+  const unused = candidates.filter((c) => !usedIds.has(c.exercise.id));
+  if (unused.length === 0) return null;
+  // Asked for something different: anything new beats a repeat, and a
+  // repeat beats an empty slot.
+  const different = unused.filter((c) => !avoidIds.has(c.exercise.id));
+  const fresh = different.length > 0 ? different : unused;
 
   if (gentle) {
     return fresh.reduce((best, current) => {
@@ -116,10 +121,17 @@ function pickCandidate(
   });
 }
 
+/**
+ * `avoidIds` (the session being swapped out) steers each slot to a
+ * different exercise where the gated list has one, so "suggest a
+ * different one" never hands back the same session.
+ */
 export function composeFallbackSession(
   template: SessionTemplate,
   sections: SectionCandidates[],
+  avoidIds: readonly string[] = [],
 ): FallbackExercise[] {
+  const avoid = new Set(avoidIds);
   const usedIds = new Set<string>();
   const exercises: FallbackExercise[] = [];
   const preferredCategories = PREFERRED_CATEGORIES[template.sessionType];
@@ -128,7 +140,7 @@ export function composeFallbackSession(
     if (section.optional) continue;
     const gentle = isGentleSection(section.placements);
     for (let slot = 0; slot < section.count; slot++) {
-      const pick = pickCandidate(candidates, usedIds, gentle, preferredCategories);
+      const pick = pickCandidate(candidates, usedIds, gentle, preferredCategories, avoid);
       if (!pick) break;
       usedIds.add(pick.exercise.id);
       // Cautions on their own line, so the card can set them apart from the cue.
