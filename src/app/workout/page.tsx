@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, Clock, RefreshCw } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Clock, RefreshCw } from "lucide-react";
+import { listSessionChoices } from "@/ai/generate-day";
 import {
   finishWorkout,
   resolvePainFlagAction,
   restoreFullSession,
+  chooseSession,
   resuggestSession,
   ruleOutExercise,
   shortenSession,
@@ -43,6 +45,8 @@ const RESUGGEST_NOTICE: Record<string, string> = {
   logged:
     "Sets are already logged for this one, so it stays put — swapping it now would delete them. Shorten it or adjust it from the check-in instead.",
   done: "Here's a different take on the same session: new exercises, same aim. Nothing lost.",
+  chosen: "Your pick, built for today. The session it replaced stays next in line.",
+  held: "Today's check-in points to an easier day, so the rotation's session stays. Try it another day.",
   same: "Today's options are narrow (equipment, or what you're protecting), so this is still the best fit. Adjust it from the check-in if you'd like it lighter.",
 };
 
@@ -57,9 +61,10 @@ export default async function WorkoutPage({
   // same logger, just not today's.
   const date = dateParam && dateParam < today ? dateParam : today;
   const isPast = date !== today;
-  const [workout, painFlags] = await Promise.all([
+  const [workout, painFlags, choices] = await Promise.all([
     getWorkoutByDate(date),
     listOpenPainFlags(),
+    isPast ? Promise.resolve([]) : listSessionChoices(date),
   ]);
 
   if (!workout) {
@@ -75,6 +80,7 @@ export default async function WorkoutPage({
     );
   }
 
+  const otherSessions = choices.filter((choice) => choice.key !== workout.rotationKey);
   const included = workout.exercises.filter((e) => e.included);
   const excluded = workout.exercises.filter((e) => !e.included);
   const shortened = excluded.length > 0;
@@ -309,6 +315,42 @@ export default async function WorkoutPage({
           <p className="text-center text-xs text-muted-foreground">
             Skipping doesn&apos;t lose the session — it comes round again.
           </p>
+
+          {totalSetsLogged === 0 && !isPast && otherSessions.length > 0 && (
+            <details className="group/pick rounded-lg border border-border">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                Train something else today
+                <ChevronDown aria-hidden className="h-4 w-4 text-muted-foreground transition-transform group-open/pick:rotate-180" />
+              </summary>
+              <div className="px-4 pb-4">
+                <p className="mb-3 text-xs text-muted-foreground">
+                  Pick any session from your plan. {workout.title} stays next in line, so nothing is missed.
+                </p>
+                <div className="flex flex-col gap-2">
+                  {otherSessions.map((choice) =>
+                    choice.allowed ? (
+                      <form key={choice.key}>
+                        <PendingButton
+                          pendingLabel="Building it…"
+                          formAction={chooseSession.bind(null, date, choice.key)}
+                          variant="outline"
+                          size="sm"
+                          className="w-full justify-start"
+                          type="submit"
+                        >
+                          {choice.label}
+                        </PendingButton>
+                      </form>
+                    ) : (
+                      <p key={choice.key} className="px-3 py-1.5 text-sm text-muted-foreground">
+                        {choice.label} · not today, your check-in says go easier
+                      </p>
+                    ),
+                  )}
+                </div>
+              </div>
+            </details>
+          )}
         </div>
       )}
 

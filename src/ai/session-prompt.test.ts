@@ -127,4 +127,10 @@ describe("buildSessionPrompt", () => {
     expect(prompt).toContain("Pull-Up, Dip");
     expect(buildSessionPrompt(context())).not.toContain("different session");
   });
+
+  it("backs a session they picked themselves", () => {
+    const prompt = buildSessionPrompt(context({ chosen: true }));
+    expect(prompt).toContain("instead of the rotation's suggestion");
+    expect(buildSessionPrompt(context())).toContain("The rotation is up to");
+  });
 });

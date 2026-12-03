@@ -47,6 +47,7 @@ import { assessReadiness, type ReadinessAssessment } from "@/domain/readiness";
 import { pickNextSession } from "@/domain/rotation";
 import {
   PLANS,
+  readinessAllows,
   TEMPLATES_BY_ID,
   type RotationEntry,
   type SessionTemplate,
@@ -87,6 +88,35 @@ export interface GenerateDayOptions {
    * paths steer away from these exercises where the gated lists allow.
    */
   swapOut?: { libraryExerciseId: string; name: string }[];
+  /**
+   * A session the user picked from their plan instead of the rotation's
+   * suggestion. Honoured only when today's readiness allows it; the
+   * rotation itself is untouched, so the skipped slot stays next.
+   */
+  entryKey?: string;
+}
+
+export interface SessionChoice {
+  key: string;
+  label: string;
+  /** False when today's readiness rules it out. */
+  allowed: boolean;
+}
+
+/** The sessions in the user's plan, and which ones today's readiness allows. */
+export async function listSessionChoices(targetDate: string): Promise<SessionChoice[]> {
+  const [{ readiness }, { profile }] = await Promise.all([
+    assessDay(targetDate),
+    getProfile(),
+  ]);
+  return PLANS[profile.training.plan].rotation.map((entry) => {
+    const template = TEMPLATES_BY_ID.get(entry.templateId);
+    return {
+      key: entry.key,
+      label: entry.label,
+      allowed: template ? readinessAllows(readiness.level, template.minReadiness) : false,
+    };
+  });
 }
 
 /**
@@ -125,7 +155,7 @@ export async function generateDay(
       return { ok: true, title: "Rest day", mode: "rest_day" };
     }
 
-    const plan = await buildPlanInputs(targetDate);
+    const plan = await buildPlanInputs(targetDate, options.entryKey);
 
     // Red days are not negotiable: recovery, rules-only, no AI call.
     let fallbackReason: Extract<
@@ -180,23 +210,19 @@ interface PlanInputs {
   lastTopKg: Map<string, number>;
   /** From the user's setup (Phase 15). */
   sessionMinutes: number;
+  /** The user picked this session rather than the rotation. */
+  chosen: boolean;
 }
 
-/** Everything both paths need: rotation slot, gated candidates, context. */
-async function buildPlanInputs(targetDate: string): Promise<PlanInputs> {
-  const [checkin, painFlags, recentKeys, memories, trainedDates, pauses, ruledOut, journal, setup] =
-    await Promise.all([
-      getCheckin(targetDate),
-      listOpenPainFlags(),
-      getRecentRotationKeys(targetDate),
-      listMemories({ domain: "fitness", status: "active" }),
-      listTrainedDates(targetDate),
-      listPauses(),
-      listRuledOutExercises(),
-      listJournalEntries(addDaysISO(targetDate, -1), targetDate),
-      getProfile(),
-    ]);
-  const { profile } = setup;
+/** Readiness for the day, and whether it's a session back after a gap. */
+async function assessDay(targetDate: string) {
+  const [checkin, painFlags, trainedDates, pauses, journal] = await Promise.all([
+    getCheckin(targetDate),
+    listOpenPainFlags(),
+    listTrainedDates(targetDate),
+    listPauses(),
+    listJournalEntries(addDaysISO(targetDate, -1), targetDate),
+  ]);
   const feeling = currentFeeling(journal.map(toJournalEntry), targetDate);
   const returnState = assessReturn({
     today: targetDate,
@@ -229,8 +255,35 @@ async function buildPlanInputs(targetDate: string): Promise<PlanInputs> {
   if (comeback?.session === 1 && readiness.level === "green") {
     readiness.level = "yellow";
   }
+  return { readiness, comeback, painFlags, painSignals, feeling };
+}
 
-  const entry = pickNextSession(PLANS[profile.training.plan].rotation, recentKeys, readiness.level);
+/** Everything both paths need: rotation slot, gated candidates, context. */
+async function buildPlanInputs(
+  targetDate: string,
+  entryKey?: string,
+): Promise<PlanInputs> {
+  const [{ readiness, comeback, painFlags, painSignals, feeling }, recentKeys, memories, ruledOut, setup] =
+    await Promise.all([
+      assessDay(targetDate),
+      getRecentRotationKeys(targetDate),
+      listMemories({ domain: "fitness", status: "active" }),
+      listRuledOutExercises(),
+      getProfile(),
+    ]);
+  const { profile } = setup;
+
+  const rotation = PLANS[profile.training.plan].rotation;
+  // A session the user picked wins when readiness allows it; otherwise
+  // the rotation decides, exactly as if nothing was picked.
+  const picked = entryKey ? rotation.find((entry) => entry.key === entryKey) : undefined;
+  const pickedTemplate = picked ? TEMPLATES_BY_ID.get(picked.templateId) : undefined;
+  const suggested = pickNextSession(rotation, recentKeys, readiness.level);
+  const allowed =
+    !!pickedTemplate && readinessAllows(readiness.level, pickedTemplate.minReadiness);
+  const entry = allowed && picked ? picked : suggested;
+  // Only a pick that differs from the rotation counts as their choice.
+  const chosen = entry.key !== suggested.key;
   const template = TEMPLATES_BY_ID.get(entry.templateId);
   if (!template) throw new Error(`Unknown template: ${entry.templateId}`);
 
@@ -300,6 +353,7 @@ async function buildPlanInputs(targetDate: string): Promise<PlanInputs> {
       template.sessionType === "recovery"
         ? Math.min(template.targetDurationMinutes, profile.training.sessionMinutes)
         : profile.training.sessionMinutes,
+    chosen,
   };
 }
 
@@ -429,6 +483,7 @@ async function tryAiSession(
     comingBack: plan.comeback ? comingBackPrompt(plan.comeback) : undefined,
     sessionMinutes: plan.sessionMinutes,
     swapOut: options.swapOut?.map((exercise) => exercise.name),
+    chosen: plan.chosen,
   });
 
   const voice = fitnessVoice((await getProfile()).profile);
@@ -488,6 +543,7 @@ async function writeRulesOnlyPlan(
       plan.template,
       plan.sections,
       options.swapOut?.map((exercise) => exercise.libraryExerciseId),
+      plan.entry.emphasis,
     ),
     plan,
   );
@@ -500,9 +556,11 @@ async function writeRulesOnlyPlan(
 
   const rationale = withReturnNote(
     plan,
-    plan.readiness.reasons.length > 0
-      ? `Next up in your rotation, adjusted for readiness: ${plan.readiness.reasons.join(" ")}`
-      : "Next up in your rotation — planned from your block, ready to go.",
+    plan.chosen
+      ? "Your pick for today. The rotation carries on where it left off next time."
+      : plan.readiness.reasons.length > 0
+        ? `Next up in your rotation, adjusted for readiness: ${plan.readiness.reasons.join(" ")}`
+        : "Next up in your rotation — planned from your block, ready to go.",
   );
 
   const workout = await writeWorkout(targetDate, {

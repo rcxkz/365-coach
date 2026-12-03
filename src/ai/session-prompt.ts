@@ -29,11 +29,15 @@ export interface SessionPromptContext {
   sessionMinutes?: number;
   /** The session they asked to swap out: pick differently where the lists allow. */
   swapOut?: string[];
+  /** They picked this session themselves instead of the rotation's suggestion. */
+  chosen?: boolean;
 }
 
 export function buildSessionPrompt(ctx: SessionPromptContext): string {
   const parts: string[] = [
-    `Plan ${ctx.targetDate}. The rotation is up to "${ctx.entry.label}" — a ${ctx.template.name} session (${ctx.template.purpose}) of about ${ctx.sessionMinutes ?? ctx.template.targetDurationMinutes} minutes.`,
+    ctx.chosen
+      ? `Plan ${ctx.targetDate}. They chose "${ctx.entry.label}" today instead of the rotation's suggestion — a ${ctx.template.name} session (${ctx.template.purpose}) of about ${ctx.sessionMinutes ?? ctx.template.targetDurationMinutes} minutes. Back the choice; don't argue for the other session.`
+      : `Plan ${ctx.targetDate}. The rotation is up to "${ctx.entry.label}" — a ${ctx.template.name} session (${ctx.template.purpose}) of about ${ctx.sessionMinutes ?? ctx.template.targetDurationMinutes} minutes.`,
   ];
 
   if (ctx.entry.emphasis) parts.push(`Session emphasis: ${ctx.entry.emphasis}`);

@@ -161,7 +161,9 @@ export async function resuggestSession(date: string): Promise<void> {
       ? [{ libraryExerciseId: exercise.libraryExerciseId, name: exercise.name }]
       : [],
   );
-  await generateDay(date, { swapOut: before });
+  // Same session type, different exercises: a session they picked
+  // stays picked.
+  await generateDay(date, { swapOut: before, entryKey: workout.rotationKey ?? undefined });
   refresh();
   // When the gated list had nothing else to offer, say so rather than
   // claim a change that didn't happen.
@@ -171,6 +173,29 @@ export async function resuggestSession(date: string): Promise<void> {
     (exercise) => !exercise.libraryExerciseId || !oldIds.has(exercise.libraryExerciseId),
   );
   redirect(`${base}${join}resuggest=${changed ? "done" : "same"}`);
+}
+
+/**
+ * Train a different session from the plan today (a push day instead of
+ * mobility). Same rule as the swap: refused once sets are logged. The
+ * rotation isn't touched, so the session passed over stays next.
+ */
+export async function chooseSession(date: string, entryKey: string): Promise<void> {
+  await requireSession();
+  const today = todayInTimeZone();
+  const base = workoutPath(date, today);
+  const join = base.includes("?") ? "&" : "?";
+
+  const workout = await getWorkoutByDate(date);
+  if (!workout) redirect(base);
+  if (workout.exercises.some((exercise) => exercise.sets.length > 0)) {
+    redirect(`${base}${join}resuggest=logged`);
+  }
+
+  await generateDay(date, { entryKey });
+  refresh();
+  const after = await getWorkoutByDate(date);
+  redirect(`${base}${join}resuggest=${after?.rotationKey === entryKey ? "chosen" : "held"}`);
 }
 
 export async function addPainFlagAction(

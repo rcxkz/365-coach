@@ -122,6 +122,26 @@ function pickCandidate(
 }
 
 /**
+ * A push-led session ("Push-dominant" in the rotation's emphasis) puts
+ * each push block ahead of the pull block it's paired with, so a push
+ * day opens with pressing even without the coach.
+ */
+function orderForEmphasis(
+  sections: SectionCandidates[],
+  emphasis: string | undefined,
+): SectionCandidates[] {
+  if (!emphasis || !/push/i.test(emphasis)) return sections;
+  const ordered = [...sections];
+  for (let i = 0; i < ordered.length - 1; i++) {
+    if (/pull/i.test(ordered[i].section.role) && /push/i.test(ordered[i + 1].section.role)) {
+      [ordered[i], ordered[i + 1]] = [ordered[i + 1], ordered[i]];
+      i++;
+    }
+  }
+  return ordered;
+}
+
+/**
  * `avoidIds` (the session being swapped out) steers each slot to a
  * different exercise where the gated list has one, so "suggest a
  * different one" never hands back the same session.
@@ -130,13 +150,14 @@ export function composeFallbackSession(
   template: SessionTemplate,
   sections: SectionCandidates[],
   avoidIds: readonly string[] = [],
+  emphasis?: string,
 ): FallbackExercise[] {
   const avoid = new Set(avoidIds);
   const usedIds = new Set<string>();
   const exercises: FallbackExercise[] = [];
   const preferredCategories = PREFERRED_CATEGORIES[template.sessionType];
 
-  for (const { section, candidates } of sections) {
+  for (const { section, candidates } of orderForEmphasis(sections, emphasis)) {
     if (section.optional) continue;
     const gentle = isGentleSection(section.placements);
     for (let slot = 0; slot < section.count; slot++) {

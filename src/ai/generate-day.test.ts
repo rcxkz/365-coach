@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { generateDay } from "./generate-day";
+import { generateDay, listSessionChoices } from "./generate-day";
 import { EXERCISE_LIBRARY } from "@/data/library";
 import { upsertOpenPainFlag, resolvePainFlag, listOpenPainFlags } from "@/data/repos/pain";
 import { upsertExercises } from "@/data/repos/exercises";
@@ -103,5 +103,41 @@ describe("generateDay without AI", () => {
     // Food and project actions come from further model calls; the
     // session has to be first so a failure there still leaves a day.
     expect(first.kind).toBe("workout");
+  });
+});
+
+describe("choosing a different session", () => {
+  beforeAll(async () => {
+    delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+    delete process.env.ANTHROPIC_API_KEY;
+    await upsertExercises(EXERCISE_LIBRARY);
+  });
+
+  it("builds the session they picked, labelled as their pick", async () => {
+    const result = await generateDay("2026-08-20", { entryKey: "D" });
+    expect(result.ok && result.title).toBe("Upper Hybrid (Push)");
+    const workout = await getWorkoutByDate("2026-08-20");
+    expect(workout!.rotationKey).toBe("D");
+    expect(workout!.rationale).toContain("Your pick");
+  });
+
+  it("keeps the rotation's session when readiness rules the pick out", async () => {
+    const flag = await upsertOpenPainFlag({ location: "lower_back", severity: 4 });
+    try {
+      const choices = await listSessionChoices("2026-08-21");
+      expect(choices.filter((c) => c.allowed).map((c) => c.key)).toEqual(["C"]);
+
+      await generateDay("2026-08-21", { entryKey: "D" });
+      const workout = await getWorkoutByDate("2026-08-21");
+      expect(workout!.templateId).toBe("recovery");
+    } finally {
+      await resolvePainFlag(flag.id);
+    }
+  });
+
+  it("offers every session in the plan on an ordinary day", async () => {
+    const choices = await listSessionChoices("2026-08-22");
+    expect(choices.map((c) => c.key)).toEqual(["A", "B", "C", "D", "E", "F"]);
+    expect(choices.every((c) => c.allowed)).toBe(true);
   });
 });

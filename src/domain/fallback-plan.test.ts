@@ -108,6 +108,15 @@ describe("composeFallbackSession", () => {
     expect(exercise.libraryExerciseId).toBe(POOL[0].id);
   });
 
+  it("leads with pressing on a push-led day", () => {
+    const pull = { section: { ...SECTION, role: "Primary Pull" }, candidates: [{ exercise: POOL[0], cautions: [] }] };
+    const push = { section: { ...SECTION, role: "Primary Push" }, candidates: [{ exercise: POOL[1], cautions: [] }] };
+    const pushDay = composeFallbackSession(TEMPLATE, [pull, push], [], "Push-dominant.");
+    expect(pushDay.map((e) => e.libraryExerciseId)).toEqual([POOL[1].id, POOL[0].id]);
+    const pullDay = composeFallbackSession(TEMPLATE, [pull, push], [], "Pull-dominant.");
+    expect(pullDay.map((e) => e.libraryExerciseId)).toEqual([POOL[0].id, POOL[1].id]);
+  });
+
   it("never repeats an exercise across slots", () => {
     const exercises = composeFallbackSession(TEMPLATE, sectionsFor(3));
     const ids = exercises.map((e) => e.libraryExerciseId);
