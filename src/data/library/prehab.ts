@@ -13,7 +13,8 @@ export const PREHAB_EXERCISES: ExerciseDefinition[] = [
     category: "prehab",
     movementPattern: "horizontal_pull",
     bodyRegion: "upper",
-    equipment: ["band", "cable"],
+    // Either works; listing both would mean needing both.
+    equipment: ["band"],
     attributes: ["pulling"],
     goals: ["posture", "joint_resilience", "muscle_up"],
     difficulty: 1,

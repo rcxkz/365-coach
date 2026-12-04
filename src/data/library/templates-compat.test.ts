@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXERCISE_LIBRARY } from "./index";
 import { buildSessionCandidates } from "../../domain/candidates";
+import { composeFallbackSession } from "../../domain/fallback-plan";
 import { readinessAllows, SESSION_TEMPLATES } from "../../domain/templates";
 
 /**
@@ -64,5 +65,45 @@ describe("templates ↔ library compatibility", () => {
       (c) => c.exercise.id === "machine_chest_press",
     );
     expect(machine?.cautions[0]).toMatch(/shoulder/);
+  });
+});
+
+describe("split days", () => {
+  const byId = new Map(EXERCISE_LIBRARY.map((exercise) => [exercise.id, exercise]));
+  const PUSHES = ["vertical_push", "horizontal_push", "elbow_extension", "shoulder_raise"];
+  const PULLS = ["vertical_pull", "horizontal_pull", "elbow_flexion"];
+
+  function workingPatterns(templateId: string, equipment: Parameters<typeof buildSessionCandidates>[2]["availableEquipment"]) {
+    const template = SESSION_TEMPLATES.find((t) => t.id === templateId)!;
+    const sections = buildSessionCandidates(template, EXERCISE_LIBRARY, {
+      painFlags: [],
+      readiness: "green",
+      availableEquipment: equipment,
+    });
+    return composeFallbackSession(template, sections)
+      .map((exercise) => byId.get(exercise.libraryExerciseId)!)
+      // Warm-up and shoulder-blade prep can be either; the work can't.
+      .filter((exercise) => !exercise.placements.every((p) => ["warm_up", "activation", "restoration", "core"].includes(p)))
+      .map((exercise) => exercise.movementPattern);
+  }
+
+  it("keeps a pull day to pulling, with a curl to finish", () => {
+    const patterns = workingPatterns("upper_pull", null);
+    expect(patterns.filter((p) => PUSHES.includes(p))).toEqual([]);
+    expect(patterns).toContain("vertical_pull");
+    expect(patterns).toContain("horizontal_pull");
+    expect(patterns).toContain("elbow_flexion");
+  });
+
+  it("keeps a push day to pressing, with triceps and shoulders", () => {
+    const patterns = workingPatterns("upper_push", null);
+    expect(patterns.filter((p) => PULLS.includes(p))).toEqual([]);
+    expect(patterns).toEqual(expect.arrayContaining(["vertical_push", "horizontal_push", "elbow_extension", "shoulder_raise"]));
+  });
+
+  it("still makes a pull day with only bodyweight and a band", () => {
+    const patterns = workingPatterns("upper_pull", ["bodyweight", "pull_up_bar", "band"]);
+    expect(patterns.filter((p) => PUSHES.includes(p))).toEqual([]);
+    expect(patterns.length).toBeGreaterThanOrEqual(3);
   });
 });

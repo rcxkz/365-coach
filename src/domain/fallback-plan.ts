@@ -23,6 +23,12 @@ export interface FallbackExercise {
 const SHORT_VERSION_ROLES = new Set([
   "Primary Pull",
   "Primary Push",
+  "Row",
+  "Press",
+  // Split days keep a second main lift, so a bodyweight setup with no
+  // row or press still gets a real 30-minute session.
+  "Second Pull",
+  "Second Press",
   "Primary Squat",
   "Hinge",
   "Upper Compound",

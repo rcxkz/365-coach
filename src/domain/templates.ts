@@ -115,6 +115,75 @@ export const SESSION_TEMPLATES: SessionTemplate[] = [
       { role: "Restoration", placements: ["restoration"], count: 1 },
     ],
   },
+  // Split days, as a trainer runs them: a pull day trains back, rear
+  // shoulders and biceps with nothing pressed; a push day is the mirror.
+  // Shoulder-blade work stays in the warm-up on both.
+  {
+    id: "upper_pull",
+    name: "Pull Day",
+    purpose: "Back, rear shoulders and biceps: everything that pulls, nothing pressed.",
+    sessionType: "strength",
+    targetDurationMinutes: 60,
+    recoveryCost: 3,
+    minReadiness: "yellow",
+    blocks: ["rebuild", "strength_base", "skill_development"],
+    sections: [
+      { role: "Warm-up", placements: ["warm_up"], count: 2 },
+      { role: "Shoulder Activation", placements: ["activation"], count: 1 },
+      { role: "Primary Pull", placements: ["primary"], patterns: ["vertical_pull"], count: 1 },
+      { role: "Row", placements: ["primary", "secondary"], patterns: ["horizontal_pull"], count: 1 },
+      // A single-arm or second row, not another vertical pull.
+      {
+        role: "Second Pull",
+        placements: ["secondary", "accessory"],
+        patterns: ["horizontal_pull"],
+        count: 1,
+      },
+      {
+        role: "Rear Shoulders",
+        placements: ["accessory"],
+        patterns: ["horizontal_pull"],
+        maxRecoveryCost: 1,
+        count: 1,
+      },
+      { role: "Biceps", placements: ["accessory"], patterns: ["elbow_flexion"], count: 1 },
+      { role: "Core", placements: ["core"], count: 1 },
+      { role: "Restoration", placements: ["restoration"], count: 1 },
+    ],
+  },
+  {
+    id: "upper_push",
+    name: "Push Day",
+    purpose: "Chest, shoulders and triceps: everything that presses, nothing pulled.",
+    sessionType: "strength",
+    targetDurationMinutes: 60,
+    recoveryCost: 3,
+    minReadiness: "yellow",
+    blocks: ["rebuild", "strength_base", "skill_development"],
+    sections: [
+      // Warmed up for pressing: open the chest and shoulders, wake up the
+      // shoulder blades with a push, not a hang.
+      { role: "Warm-up", placements: ["warm_up"], patterns: ["mobility", "horizontal_push"], count: 2 },
+      {
+        role: "Shoulder Activation",
+        placements: ["activation"],
+        patterns: ["horizontal_push", "rotation", "mobility"],
+        count: 1,
+      },
+      { role: "Primary Push", placements: ["primary"], patterns: ["vertical_push"], count: 1 },
+      { role: "Press", placements: ["primary", "secondary"], patterns: ["horizontal_push"], count: 1 },
+      {
+        role: "Second Press",
+        placements: ["secondary", "accessory"],
+        patterns: ["horizontal_push", "vertical_push"],
+        count: 1,
+      },
+      { role: "Side Shoulders", placements: ["accessory"], patterns: ["shoulder_raise"], count: 1 },
+      { role: "Triceps", placements: ["accessory"], patterns: ["elbow_extension"], count: 1 },
+      { role: "Core", placements: ["core"], count: 1 },
+      { role: "Restoration", placements: ["restoration"], count: 1 },
+    ],
+  },
   {
     id: "lower_strength",
     name: "Lower Strength",
@@ -358,16 +427,14 @@ export const BLOCK1_ROTATION: RotationEntry[] = [
   {
     key: "A",
     label: "Upper Strength (Pull)",
-    templateId: "upper_strength",
-    emphasis: "Pull-dominant: lead with the vertical pull work.",
+    templateId: "upper_pull",
   },
   { key: "B", label: "Lower Strength", templateId: "lower_strength" },
   { key: "C", label: "Recovery + Mobility + Zone 2", templateId: "recovery" },
   {
     key: "D",
-    label: "Upper Hybrid (Push)",
-    templateId: "upper_strength",
-    emphasis: "Push-dominant: lead with the pressing work.",
+    label: "Upper Strength (Push)",
+    templateId: "upper_push",
   },
   {
     key: "E",
@@ -422,9 +489,9 @@ export const PLANS: Record<
     label: "Upper / lower",
     description: "Alternate upper and lower body. A classic for 4 days a week.",
     rotation: [
-      { key: "UL-U1", label: "Upper (Pull)", templateId: "upper_strength", emphasis: "Pull-dominant." },
+      { key: "UL-U1", label: "Upper (Pull)", templateId: "upper_pull" },
       { key: "UL-L1", label: "Lower (Squat)", templateId: "lower_strength", emphasis: "Squat-dominant." },
-      { key: "UL-U2", label: "Upper (Push)", templateId: "upper_strength", emphasis: "Push-dominant." },
+      { key: "UL-U2", label: "Upper (Push)", templateId: "upper_push" },
       { key: "UL-L2", label: "Lower (Hinge)", templateId: "lower_strength", emphasis: "Hinge-dominant." },
       { key: "UL-R", label: "Recovery + Mobility", templateId: "recovery" },
     ],

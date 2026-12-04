@@ -38,6 +38,11 @@ export const MOVEMENT_PATTERNS = [
   "isometric",
   "locomotion",
   "mobility",
+  // Single-joint arm and shoulder work: the accessories that finish a
+  // pull day (curls) or a push day (triceps, lateral raises).
+  "elbow_flexion",
+  "elbow_extension",
+  "shoulder_raise",
 ] as const;
 export type MovementPattern = (typeof MOVEMENT_PATTERNS)[number];
 

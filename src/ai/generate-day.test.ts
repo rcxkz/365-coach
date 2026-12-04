@@ -30,7 +30,7 @@ describe("generateDay without AI", () => {
     const workout = await getWorkoutByDate("2026-07-27");
     expect(workout).not.toBeNull();
     expect(workout!.rotationKey).toBe("A");
-    expect(workout!.templateId).toBe("upper_strength");
+    expect(workout!.templateId).toBe("upper_pull");
     expect(workout!.exercises.length).toBeGreaterThanOrEqual(6);
     for (const exercise of workout!.exercises) {
       expect(exercise.libraryExerciseId).not.toBeNull();
@@ -115,7 +115,7 @@ describe("choosing a different session", () => {
 
   it("builds the session they picked, labelled as their pick", async () => {
     const result = await generateDay("2026-08-20", { entryKey: "D" });
-    expect(result.ok && result.title).toBe("Upper Hybrid (Push)");
+    expect(result.ok && result.title).toBe("Upper Strength (Push)");
     const workout = await getWorkoutByDate("2026-08-20");
     expect(workout!.rotationKey).toBe("D");
     expect(workout!.rationale).toContain("Your pick");

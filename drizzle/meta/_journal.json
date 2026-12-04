@@ -176,6 +176,13 @@
       "when": 1796381594815,
       "tag": "0024_organic_network",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796383352302,
+      "tag": "0025_hesitant_logan",
+      "breakpoints": true
     }
   ]
 }

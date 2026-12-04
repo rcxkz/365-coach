@@ -10,6 +10,7 @@ import {
 import { PendingButton } from "@/components/pending-button";
 import { ShoppingList, type ShoppingAisle } from "@/components/shopping-list";
 import { Button } from "@/components/ui/button";
+import { MealMethod } from "@/components/meal-method";
 import { UnitMark } from "@/components/unit-mark";
 import { customAisles, listAllMeals, listPantry } from "@/data/repos/fuel";
 import {
@@ -217,6 +218,7 @@ function PlannedMeal({ row, meal, week }: { row: WeekPlanMealRow; meal: MealDefi
             {row.reason}
           </p>
         )}
+        <MealMethod meal={meal} className="mt-2" />
       </div>
       {!row.cookedOn && (
         <form className="shrink-0 pt-1.5">
@@ -434,7 +436,7 @@ export default async function WeekPage({
                 {session.order.map((meal, index) => (
                   <li key={meal.id} className="flex gap-3 py-2.5 text-sm">
                     <span className="figure text-highlight">{index + 1}</span>
-                    <span>
+                    <div className="min-w-0">
                       <span className="font-medium">{meal.name}</span>
                       <span className="block text-xs text-muted-foreground">
                         {meal.activeMinutes} min hands-on, {meal.totalMinutes} min total · {coversFor(meal.id)}
@@ -444,7 +446,8 @@ export default async function WeekPage({
                           ? " · freeze what's for later in the week"
                           : ""}
                       </span>
-                    </span>
+                      <MealMethod meal={meal} className="mt-1.5" />
+                    </div>
                   </li>
                 ))}
               </ol>
