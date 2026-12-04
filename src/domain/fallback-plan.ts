@@ -164,17 +164,47 @@ export function composeFallbackSession(
       const pick = pickCandidate(candidates, usedIds, gentle, preferredCategories, avoid);
       if (!pick) break;
       usedIds.add(pick.exercise.id);
-      // Cautions on their own line, so the card can set them apart from the cue.
-      const note = [pick.exercise.cues, ...pick.cautions].filter(Boolean).join("\n") || null;
-      exercises.push({
-        libraryExerciseId: pick.exercise.id,
-        name: pick.exercise.name,
-        targetSets: pick.exercise.setsMin,
-        targetReps: pick.exercise.repsTarget,
-        inShortVersion: SHORT_VERSION_ROLES.has(section.role),
-        note,
-      });
+      exercises.push(toFallbackExercise(pick, section.role));
     }
   }
   return exercises;
+}
+
+function toFallbackExercise(pick: Candidate, role: string): FallbackExercise {
+  // Cautions on their own line, so the card can set them apart from the cue.
+  const note = [pick.exercise.cues, ...pick.cautions].filter(Boolean).join("\n") || null;
+  return {
+    libraryExerciseId: pick.exercise.id,
+    name: pick.exercise.name,
+    targetSets: pick.exercise.setsMin,
+    targetReps: pick.exercise.repsTarget,
+    inShortVersion: SHORT_VERSION_ROLES.has(role),
+    note,
+  };
+}
+
+/**
+ * "Not for me" on one exercise: another option for the same slot today,
+ * from the same gated list, never one already in the session. Null when
+ * the slot has nothing else to offer (or the exercise isn't on today's
+ * list any more).
+ */
+export function pickAlternative(
+  template: SessionTemplate,
+  sections: SectionCandidates[],
+  currentId: string,
+  inSessionIds: readonly string[],
+): FallbackExercise | null {
+  const slot = sections.find(({ candidates }) =>
+    candidates.some((candidate) => candidate.exercise.id === currentId),
+  );
+  if (!slot) return null;
+  const pick = pickCandidate(
+    slot.candidates,
+    new Set([currentId, ...inSessionIds]),
+    isGentleSection(slot.section.placements),
+    PREFERRED_CATEGORIES[template.sessionType],
+    new Set(),
+  );
+  return pick ? toFallbackExercise(pick, slot.section.role) : null;
 }

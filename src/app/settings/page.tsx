@@ -13,7 +13,8 @@ import {
 } from "./actions";
 import { ReminderToggle } from "@/components/reminder-toggle";
 import { Button } from "@/components/ui/button";
-import { listRuledOutExercises } from "@/data/repos/exercises";
+import { todayInTimeZone } from "@/domain/dates";
+import { listRestingExercises, listRuledOutExercises } from "@/data/repos/exercises";
 import { listRuledOutMeals } from "@/data/repos/fuel";
 import { listMemories } from "@/data/repos/memories";
 import { getProfile } from "@/data/repos/profile";
@@ -85,9 +86,10 @@ export default async function SettingsPage({
   const publicKey = vapidPublicKey();
   // The morning job only runs where Vercel can authenticate it.
   const morningJobOn = Boolean(process.env.CRON_SECRET?.trim());
-  const [notes, exercises, meals, { profile }] = await Promise.all([
+  const [notes, exercises, resting, meals, { profile }] = await Promise.all([
     listMemories({ domain: "fitness", status: "active" }),
     listRuledOutExercises(),
+    listRestingExercises(todayInTimeZone()),
     listRuledOutMeals(),
     getProfile(),
   ]);
@@ -219,16 +221,35 @@ export default async function SettingsPage({
       </section>
 
       <section className="border-t border-border py-4">
-        <h2 className="eyebrow mb-1">Ruled out</h2>
+        <h2 className="eyebrow mb-1">Left out</h2>
         <p className="mb-4 text-sm text-muted-foreground">
-          Exercises you marked &ldquo;not for me&rdquo; and meals marked
-          &ldquo;not again&rdquo;. Neither gets suggested until you bring
-          it back.
+          Exercises you skipped for now come back on their own; meals
+          marked &ldquo;not again&rdquo; stay out until you bring them back.
         </p>
-        {exercises.length === 0 && meals.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nothing ruled out.</p>
+        {exercises.length === 0 && resting.length === 0 && meals.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing left out.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-border border-y border-border">
+            {resting.map((exercise) => (
+              <li key={`rest-${exercise.id}`} className="flex items-center justify-between py-2.5">
+                <span className="text-sm">
+                  {exercise.name}
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    back {formatShortDate(exercise.restUntil)}
+                  </span>
+                </span>
+                <form>
+                  <Button
+                    formAction={bringBackExercise.bind(null, exercise.id)}
+                    size="sm"
+                    variant="ghost"
+                    type="submit"
+                  >
+                    Bring back
+                  </Button>
+                </form>
+              </li>
+            ))}
             {exercises.map((exercise) => (
               <li key={exercise.id} className="flex items-center justify-between py-2.5">
                 <span className="text-sm">
@@ -299,4 +320,13 @@ export default async function SettingsPage({
       <MakerStamp />
     </main>
   );
+}
+
+/** "8 Jan" */
+function formatShortDate(iso: string): string {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
 }

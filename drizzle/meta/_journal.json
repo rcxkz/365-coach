@@ -169,6 +169,13 @@
       "when": 1795645183548,
       "tag": "0023_long_silver_sable",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796381594815,
+      "tag": "0024_organic_network",
+      "breakpoints": true
     }
   ]
 }

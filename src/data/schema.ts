@@ -136,6 +136,8 @@ export const exerciseUserState = pgTable("exercise_user_state", {
   /** −2 (strongly dislikes) … +2 (strongly likes). */
   preference: integer("preference").notNull().default(0),
   lastPerformedAt: timestamp("last_performed_at", { withTimezone: true }),
+  /** "Skip for now": not planned before this date, then it comes back. */
+  restUntil: date("rest_until", { mode: "string" }),
   note: text("note"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()

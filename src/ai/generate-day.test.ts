@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { generateDay, listSessionChoices } from "./generate-day";
+import { generateDay, listSessionChoices, swapExerciseForToday } from "./generate-day";
 import { EXERCISE_LIBRARY } from "@/data/library";
 import { upsertOpenPainFlag, resolvePainFlag, listOpenPainFlags } from "@/data/repos/pain";
-import { upsertExercises } from "@/data/repos/exercises";
+import { listRestingExercises, upsertExerciseUserState, upsertExercises } from "@/data/repos/exercises";
 import { getDayActions } from "@/data/repos/today";
 import { getWorkoutByDate } from "@/data/repos/workouts";
 
@@ -139,5 +139,45 @@ describe("choosing a different session", () => {
     const choices = await listSessionChoices("2026-08-22");
     expect(choices.map((c) => c.key)).toEqual(["A", "B", "C", "D", "E", "F"]);
     expect(choices.every((c) => c.allowed)).toBe(true);
+  });
+});
+
+describe("changing one exercise", () => {
+  beforeAll(async () => {
+    delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+    delete process.env.ANTHROPIC_API_KEY;
+    await upsertExercises(EXERCISE_LIBRARY);
+  });
+
+  it("swaps one exercise for today without touching the rest", async () => {
+    await generateDay("2026-09-07");
+    const before = await getWorkoutByDate("2026-09-07");
+    const target = before!.exercises.find((e) => e.position === 3) ?? before!.exercises[2];
+    expect(await swapExerciseForToday("2026-09-07", target.id)).toBe("swapped");
+
+    const after = await getWorkoutByDate("2026-09-07");
+    const swapped = after!.exercises.find((e) => e.id === target.id)!;
+    expect(swapped.libraryExerciseId).not.toBe(target.libraryExerciseId);
+    const others = (w: typeof after) => w!.exercises.filter((e) => e.id !== target.id).map((e) => e.libraryExerciseId);
+    expect(others(after)).toEqual(others(before));
+    expect(new Set(after!.exercises.map((e) => e.libraryExerciseId)).size).toBe(after!.exercises.length);
+    // Future plans don't learn anything from a one-day swap.
+    expect(await listRestingExercises("2026-09-07")).toEqual([]);
+  });
+
+  it("keeps a skipped-for-now exercise out of plans until it's due back", async () => {
+    const planned = await getWorkoutByDate("2026-09-07");
+    const id = planned!.exercises[0].libraryExerciseId!;
+    await upsertExerciseUserState({ exerciseId: id, restUntil: "2026-10-05" });
+    try {
+      await generateDay("2026-09-08", { entryKey: planned!.rotationKey! });
+      const resting = await getWorkoutByDate("2026-09-08");
+      expect(resting!.exercises.map((e) => e.libraryExerciseId)).not.toContain(id);
+
+      await generateDay("2026-10-06", { entryKey: planned!.rotationKey! });
+      expect(await listRestingExercises("2026-10-06")).toEqual([]);
+    } finally {
+      await upsertExerciseUserState({ exerciseId: id, restUntil: null });
+    }
   });
 });

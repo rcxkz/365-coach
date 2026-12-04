@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { SetLog } from "@/data/repos/workouts";
 import { defaultRepsFor, measureFor } from "@/domain/targets";
 import { dropQueued, enqueue } from "@/lib/offline-queue";
+import { startRest } from "@/lib/rest-timer";
 
 type LocalSet = { setNumber: number; reps: number; weightKg: number | null };
 
@@ -26,6 +27,8 @@ export function SetLogger({
   targetWeightKg,
   sets,
   disabled,
+  restSeconds,
+  name,
 }: {
   exerciseId: number;
   targetSets: number;
@@ -33,6 +36,9 @@ export function SetLogger({
   targetWeightKg: number | null;
   sets: SetLog[];
   disabled?: boolean;
+  /** Suggested rest after each set; starts the rest timer when logged. */
+  restSeconds?: number;
+  name?: string;
 }) {
   const measure = measureFor(targetReps);
   const [reps, setReps] = useState(() => defaultRepsFor(targetReps));
@@ -56,6 +62,7 @@ export function SetLogger({
       ...current.filter((set) => set.setNumber !== setNumber),
       { setNumber, reps, weightKg: weight },
     ]);
+    if (restSeconds) startRest({ seconds: restSeconds, name: name ?? "next set" });
     startTransition(async () => {
       try {
         await logSetAction(exerciseId, setNumber, reps, weight);
@@ -135,20 +142,39 @@ export function SetLogger({
               <Plus className="h-3 w-3" />
             </Button>
           </span>
-          {weight !== null && (
-            <span className="flex items-center gap-1">
-              <Button variant="ghost" size="icon-sm" aria-label="Less weight" onClick={() => setWeight((w) => Math.max(0, (w ?? 0) - 1))}>
-                <Minus className="h-3 w-3" />
-              </Button>
-              {weight}kg
-              <Button variant="ghost" size="icon-sm" aria-label="More weight" onClick={() => setWeight((w) => (w ?? 0) + 1)}>
-                <Plus className="h-3 w-3" />
-              </Button>
-            </span>
-          )}
+          {/* Always there: a lift with no planned load still gets one logged. */}
+          <span className="flex items-center gap-1">
+            <Button variant="ghost" size="icon-sm" aria-label="Less weight" onClick={() => setWeight((w) => (w ? Math.max(0, w - 1) : null))}>
+              <Minus className="h-3 w-3" />
+            </Button>
+            <label className="flex items-center gap-0.5">
+              <span className="sr-only">Weight in kilograms</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step={0.5}
+                placeholder="—"
+                value={weight ?? ""}
+                onChange={(event) => setWeight(parseWeight(event.target.value))}
+                className="figure w-12 rounded-md border border-border bg-transparent px-1.5 py-1 text-center text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              kg
+            </label>
+            <Button variant="ghost" size="icon-sm" aria-label="More weight" onClick={() => setWeight((w) => (w ?? 0) + 1)}>
+              <Plus className="h-3 w-3" />
+            </Button>
+          </span>
           {isPending && <span className="sr-only">Saving</span>}
         </div>
       )}
     </div>
   );
+}
+
+/** Empty means no weight (bodyweight); anything else is kg, never negative. */
+export function parseWeight(text: string): number | null {
+  const value = Number.parseFloat(text.replace(",", "."));
+  if (!text.trim() || !Number.isFinite(value) || value <= 0) return null;
+  return Math.round(value * 2) / 2;
 }

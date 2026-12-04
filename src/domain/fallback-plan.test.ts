@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSessionCandidates } from "./candidates";
-import { composeFallbackSession } from "./fallback-plan";
+import { composeFallbackSession, pickAlternative } from "./fallback-plan";
 import { SESSION_TEMPLATES } from "./templates";
 // Domain tests may not import the data layer; the compat test in
 // src/data/library covers the real library. Here we use a small pool.
@@ -212,5 +212,22 @@ describe("composeFallbackSession", () => {
       expect(exercise.targetSets).toBeGreaterThan(0);
       expect(exercise.name.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("pickAlternative", () => {
+  it("offers another option from the same slot, never one already in the session", () => {
+    const sections = sectionsFor(1);
+    const [current] = composeFallbackSession(TEMPLATE, sections);
+    const other = pickAlternative(TEMPLATE, sections, current.libraryExerciseId, [current.libraryExerciseId]);
+    expect(other).not.toBeNull();
+    expect(other!.libraryExerciseId).not.toBe(current.libraryExerciseId);
+
+    const taken = POOL.map((e) => e.id);
+    expect(pickAlternative(TEMPLATE, sections, current.libraryExerciseId, taken)).toBeNull();
+  });
+
+  it("finds nothing for an exercise that isn't on today's list", () => {
+    expect(pickAlternative(TEMPLATE, sectionsFor(1), "not_in_library", [])).toBeNull();
   });
 });

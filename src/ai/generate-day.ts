@@ -5,7 +5,7 @@ import { buildSessionPrompt, type LastPerformance } from "./session-prompt";
 import { fitnessVoice } from "./voices/fitness";
 import { EXERCISE_LIBRARY } from "@/data/library";
 import { getCheckin } from "@/data/repos/checkins";
-import { listRuledOutExercises } from "@/data/repos/exercises";
+import { listRestingExercises, listRuledOutExercises } from "@/data/repos/exercises";
 import { listJournalEntries, toJournalEntry } from "@/data/repos/journal";
 import { listMemories } from "@/data/repos/memories";
 import { getOpenPause, listPauses } from "@/data/repos/pauses";
@@ -23,6 +23,7 @@ import {
   getLastPerformance,
   getRecentRotationKeys,
   getWorkoutByDate,
+  updateWorkoutExercise,
   listPlannedDates,
   listTrainedDates,
   type NewExercise,
@@ -42,7 +43,7 @@ import { composeDay, type DayActionDraft } from "@/domain/compose-day";
 import { availableEquipment, weeklyCeilingReached } from "@/domain/profile";
 import { currentFeeling, describeFeeling } from "@/domain/journal";
 import { addDaysISO, startOfWeekISO, todayInTimeZone } from "@/domain/dates";
-import { composeFallbackSession } from "@/domain/fallback-plan";
+import { composeFallbackSession, pickAlternative } from "@/domain/fallback-plan";
 import { assessReadiness, type ReadinessAssessment } from "@/domain/readiness";
 import { pickNextSession } from "@/domain/rotation";
 import {
@@ -181,6 +182,45 @@ export async function generateDay(
   }
 }
 
+export type SwapExerciseResult = "swapped" | "none" | "logged";
+
+/**
+ * "Not for me" (for today): replaces one planned exercise with another
+ * option for the same slot, from the same gated list the session was
+ * built from. Rules-only and instant, so the user never waits on AI;
+ * it changes today only and leaves future plans alone.
+ */
+export async function swapExerciseForToday(
+  targetDate: string,
+  workoutExerciseId: number,
+): Promise<SwapExerciseResult> {
+  const workout = await getWorkoutByDate(targetDate);
+  const current = workout?.exercises.find((exercise) => exercise.id === workoutExerciseId);
+  if (!workout || !current?.libraryExerciseId) return "none";
+  if (current.sets.length > 0) return "logged";
+
+  const plan = await buildPlanInputs(targetDate, workout.rotationKey ?? undefined);
+  const inSession = workout.exercises.flatMap((exercise) =>
+    exercise.libraryExerciseId ? [exercise.libraryExerciseId] : [],
+  );
+  const alternative = pickAlternative(plan.template, plan.sections, current.libraryExerciseId, inSession);
+  if (!alternative) return "none";
+
+  const [eased] = easeForReturn(
+    [{ ...alternative, targetWeightKg: plan.lastTopKg.get(alternative.libraryExerciseId) ?? null }],
+    plan,
+  );
+  await updateWorkoutExercise(current.id, {
+    libraryExerciseId: eased.libraryExerciseId,
+    name: eased.name,
+    targetSets: eased.targetSets,
+    targetReps: eased.targetReps,
+    targetWeightKg: eased.targetWeightKg ?? null,
+    note: eased.note,
+  });
+  return "swapped";
+}
+
 /**
  * The week's sessions before `targetDate`: days already trained, plus,
  * when planning ahead, sessions still planned from today on. A planned
@@ -263,12 +303,13 @@ async function buildPlanInputs(
   targetDate: string,
   entryKey?: string,
 ): Promise<PlanInputs> {
-  const [{ readiness, comeback, painFlags, painSignals, feeling }, recentKeys, memories, ruledOut, setup] =
+  const [{ readiness, comeback, painFlags, painSignals, feeling }, recentKeys, memories, ruledOut, resting, setup] =
     await Promise.all([
       assessDay(targetDate),
       getRecentRotationKeys(targetDate),
       listMemories({ domain: "fitness", status: "active" }),
       listRuledOutExercises(),
+      listRestingExercises(targetDate),
       getProfile(),
     ]);
   const { profile } = setup;
@@ -290,7 +331,8 @@ async function buildPlanInputs(
   const sections = buildSessionCandidates(template, EXERCISE_LIBRARY, {
     painFlags: painSignals,
     readiness: readiness.level,
-    excludedExerciseIds: ruledOut.map((exercise) => exercise.id),
+    // Ruled out for good, or resting after "skip for now".
+    excludedExerciseIds: [...ruledOut, ...resting].map((exercise) => exercise.id),
     availableEquipment: availableEquipment(profile.training.equipment),
     protectAreas: profile.protect,
   });

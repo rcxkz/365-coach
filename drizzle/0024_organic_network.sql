@@ -1,0 +1,1 @@
+ALTER TABLE "exercise_user_state" ADD COLUMN "rest_until" date;

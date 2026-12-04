@@ -2,9 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { generateDay } from "@/ai/generate-day";
+import { generateDay, swapExerciseForToday } from "@/ai/generate-day";
 import {
-  RULED_OUT_PREFERENCE,
   upsertExerciseUserState,
 } from "@/data/repos/exercises";
 import { addPainFlag, resolvePainFlag } from "@/data/repos/pain";
@@ -20,7 +19,7 @@ import {
   workoutExerciseExists,
 } from "@/data/repos/workouts";
 import { shortenWorkout } from "@/domain/shorten";
-import { todayInTimeZone } from "@/domain/dates";
+import { addDaysISO, todayInTimeZone } from "@/domain/dates";
 import { GONE } from "@/lib/offline-queue";
 import { requireSession } from "@/lib/require-session";
 
@@ -213,21 +212,43 @@ export async function resolvePainFlagAction(id: number): Promise<void> {
   refresh();
 }
 
+/** How long "skip for now" keeps an exercise out of plans. */
+const SKIP_FOR_NOW_DAYS = 28;
+
 /**
- * "Not for me": the planner stops offering this exercise, and it comes
- * out of today's session if nothing has been logged against it. Undone
- * from Settings.
+ * "Not for me" means not today: swap in another option for the same
+ * slot. Future plans are untouched.
  */
-export async function ruleOutExercise(
+export async function swapExercise(date: string, workoutExerciseId: number): Promise<void> {
+  await requireSession();
+  const today = todayInTimeZone();
+  const base = workoutPath(date, today);
+  const join = base.includes("?") ? "&" : "?";
+  const result = await swapExerciseForToday(date, workoutExerciseId);
+  refresh();
+  redirect(`${base}${join}exercise=${result}#exercise-${workoutExerciseId}`);
+}
+
+/**
+ * "Skip for now": out of today's session and out of plans for about
+ * four weeks, then it comes back on its own. Settings can bring it back
+ * sooner.
+ */
+export async function skipExerciseForNow(
+  date: string,
   workoutExerciseId: number,
   libraryExerciseId: string,
 ): Promise<void> {
   await requireSession();
+  const today = todayInTimeZone();
+  const base = workoutPath(date, today);
+  const join = base.includes("?") ? "&" : "?";
+  const removed = await deleteUnloggedWorkoutExercise(workoutExerciseId);
+  if (!removed) redirect(`${base}${join}exercise=logged`);
   await upsertExerciseUserState({
     exerciseId: libraryExerciseId,
-    preference: RULED_OUT_PREFERENCE,
+    restUntil: addDaysISO(today, SKIP_FOR_NOW_DAYS),
   });
-  await deleteUnloggedWorkoutExercise(workoutExerciseId);
   refresh();
-  redirect("/workout?ruledOut=1");
+  redirect(`${base}${join}exercise=skipped`);
 }

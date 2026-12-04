@@ -7,13 +7,15 @@ import {
   restoreFullSession,
   chooseSession,
   resuggestSession,
-  ruleOutExercise,
+  skipExerciseForNow,
+  swapExercise,
   shortenSession,
   skipSession,
   unskipSession,
 } from "./actions";
 import { ExerciseGuide } from "@/components/exercise-guide";
 import { PainQuickAdd } from "@/components/pain-quick-add";
+import { RestTimer } from "@/components/rest-timer";
 import { SetLogger } from "@/components/set-logger";
 import { Badge } from "@/components/ui/badge";
 import { PendingButton } from "@/components/pending-button";
@@ -50,12 +52,19 @@ const RESUGGEST_NOTICE: Record<string, string> = {
   same: "Today's options are narrow (equipment, or what you're protecting), so this is still the best fit. Adjust it from the check-in if you'd like it lighter.",
 };
 
+const EXERCISE_NOTICE: Record<string, string> = {
+  swapped: "Swapped for another option in the same slot, just for today.",
+  none: "Nothing else fits that slot today (equipment, or what you're protecting). Keep it light, or skip it for now.",
+  skipped: "Left out for about four weeks, then it comes back. Want it back sooner? It's in Settings.",
+  logged: "Sets are logged for that one, so it stays.",
+};
+
 export default async function WorkoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{ resuggest?: string; date?: string; ruledOut?: string }>;
+  searchParams: Promise<{ resuggest?: string; date?: string; exercise?: string }>;
 }) {
-  const { resuggest, date: dateParam, ruledOut } = await searchParams;
+  const { resuggest, date: dateParam, exercise: exerciseNotice } = await searchParams;
   const today = todayInTimeZone();
   // A past date turns this into the backdating screen — same session,
   // same logger, just not today's.
@@ -142,10 +151,9 @@ export default async function WorkoutPage({
         )}
       </header>
 
-      {ruledOut && (
+      {exerciseNotice && EXERCISE_NOTICE[exerciseNotice] && (
         <p className="mb-6 rounded-lg bg-secondary p-4 text-sm">
-          Noted — it won&apos;t be planned again. Changed your mind? It&apos;s
-          in Settings.
+          {EXERCISE_NOTICE[exerciseNotice]}
         </p>
       )}
 
@@ -192,9 +200,10 @@ export default async function WorkoutPage({
         </p>
       )}
 
+      {!isPast && !completed && !skipped && <RestTimer />}
       <ul className="flex flex-col gap-3">
         {included.map((exercise) => (
-          <li key={exercise.id}>
+          <li key={exercise.id} id={`exercise-${exercise.id}`} className="scroll-mt-4">
             <Card className="py-0">
               <CardContent className="p-4">
                 <ExerciseGuide
@@ -226,31 +235,54 @@ export default async function WorkoutPage({
                     ),
                   )}
                 <SetLogger
+                  // A swapped exercise keeps its row; start its logger fresh.
+                  key={`${exercise.id}-${exercise.libraryExerciseId}`}
                   exerciseId={exercise.id}
                   targetSets={exercise.targetSets}
                   targetReps={exercise.targetReps}
                   targetWeightKg={exercise.targetWeightKg}
                   sets={exercise.sets}
                   disabled={completed || skipped}
+                  restSeconds={
+                    isPast
+                      ? undefined
+                      : exercise.libraryExerciseId
+                        ? (LIBRARY_BY_ID.get(exercise.libraryExerciseId)?.restSeconds ?? 90)
+                        : 90
+                  }
+                  name={exercise.name}
                 />
                 {exercise.libraryExerciseId &&
                   exercise.sets.length === 0 &&
                   !completed &&
                   !skipped &&
                   !isPast && (
-                    <form className="mt-2 text-right">
-                      <button
-                        formAction={ruleOutExercise.bind(
-                          null,
-                          exercise.id,
-                          exercise.libraryExerciseId,
-                        )}
-                        type="submit"
-                        className="text-xs text-muted-foreground underline-offset-4 hover:underline"
-                      >
-                        Not for me
-                      </button>
-                    </form>
+                    <div className="mt-2 flex justify-end gap-4">
+                      <form>
+                        <PendingButton
+                          pendingLabel="Finding another…"
+                          formAction={swapExercise.bind(null, date, exercise.id)}
+                          variant="link"
+                          size="sm"
+                          className="h-auto p-0 text-xs text-muted-foreground"
+                          type="submit"
+                        >
+                          Not for me
+                        </PendingButton>
+                      </form>
+                      <form>
+                        <PendingButton
+                          pendingLabel="Skipping…"
+                          formAction={skipExerciseForNow.bind(null, date, exercise.id, exercise.libraryExerciseId)}
+                          variant="link"
+                          size="sm"
+                          className="h-auto p-0 text-xs text-muted-foreground"
+                          type="submit"
+                        >
+                          Skip for now
+                        </PendingButton>
+                      </form>
+                    </div>
                   )}
               </CardContent>
             </Card>

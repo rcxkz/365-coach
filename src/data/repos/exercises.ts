@@ -1,4 +1,4 @@
-import { asc, eq, inArray, lte, sql } from "drizzle-orm";
+import { asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "../db";
 import { exerciseUserState, exercises } from "../schema";
 import {
@@ -145,6 +145,7 @@ export async function upsertExerciseUserState(input: {
   preference?: number;
   lastPerformedAt?: Date | null;
   note?: string | null;
+  restUntil?: string | null;
 }): Promise<ExerciseUserStateRow> {
   if (
     input.preference !== undefined &&
@@ -160,6 +161,7 @@ export async function upsertExerciseUserState(input: {
       preference: input.preference ?? 0,
       lastPerformedAt: input.lastPerformedAt ?? null,
       note: input.note ?? null,
+      restUntil: input.restUntil ?? null,
     })
     .onConflictDoUpdate({
       target: exerciseUserState.exerciseId,
@@ -171,6 +173,7 @@ export async function upsertExerciseUserState(input: {
           ? { lastPerformedAt: input.lastPerformedAt }
           : {}),
         ...(input.note !== undefined ? { note: input.note } : {}),
+        ...(input.restUntil !== undefined ? { restUntil: input.restUntil } : {}),
         updatedAt: new Date(),
       },
     })
@@ -191,4 +194,18 @@ export async function listRuledOutExercises(): Promise<
     .innerJoin(exercises, eq(exercises.id, exerciseUserState.exerciseId))
     .where(lte(exerciseUserState.preference, RULED_OUT_PREFERENCE))
     .orderBy(exercises.name);
+}
+
+/** Exercises resting after "skip for now", with the day each comes back. */
+export async function listRestingExercises(
+  today: string,
+): Promise<{ id: string; name: string; restUntil: string }[]> {
+  const db = await getDb();
+  const rows = await db
+    .select({ id: exercises.id, name: exercises.name, restUntil: exerciseUserState.restUntil })
+    .from(exerciseUserState)
+    .innerJoin(exercises, eq(exercises.id, exerciseUserState.exerciseId))
+    .where(gt(exerciseUserState.restUntil, today))
+    .orderBy(exerciseUserState.restUntil);
+  return rows.flatMap((row) => (row.restUntil ? [{ ...row, restUntil: row.restUntil }] : []));
 }

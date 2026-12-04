@@ -88,7 +88,7 @@ export async function forgetCoachNote(id: number): Promise<void> {
 export async function bringBackExercise(exerciseId: string): Promise<void> {
   await requireSession();
   // Neutral, not liked: undoing "not for me" isn't a vote for it.
-  await upsertExerciseUserState({ exerciseId, preference: 0 });
+  await upsertExerciseUserState({ exerciseId, preference: 0, restUntil: null });
   revalidatePath("/settings");
   redirect("/settings?saved=back");
 }
