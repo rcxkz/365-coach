@@ -48,6 +48,8 @@ export const PROTECT_OPTIONS: ChoiceOption[] = BODY_AREAS.map((key) => ({
   label: area(key),
 }));
 
+export const STRENGTHEN_OPTIONS: ChoiceOption[] = [{ value: "knee", label: "Knees" }];
+
 export const DIET_OPTIONS: ChoiceOption[] = [
   { value: "dairy_free", label: "Dairy-free" },
   { value: "vegetarian", label: "Vegetarian" },
@@ -92,6 +94,10 @@ export function setupSummary(profile: Profile) {
         value: `${labelOf(EXPERIENCE_OPTIONS, training.experience)}${training.returning ? ", coming back after time off" : ""}`,
       },
       { label: "Looking after", value: list(profile.protect.map(area), "Nothing in particular") },
+      {
+        label: "Strengthening",
+        value: list(profile.strengthen.map((key) => labelOf(STRENGTHEN_OPTIONS, key)), "Nothing extra"),
+      },
     ],
     food: [
       { label: "Rules", value: list(food.diet.map((d) => labelOf(DIET_OPTIONS, d)), "None") },

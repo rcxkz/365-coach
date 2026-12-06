@@ -29,6 +29,8 @@ const SHORT_VERSION_ROLES = new Set([
   // row or press still gets a real 30-minute session.
   "Second Pull",
   "Second Press",
+  // Holds take a couple of minutes and are the point of the knee block.
+  "Knee Hold",
   "Primary Squat",
   "Hinge",
   "Upper Compound",
@@ -176,7 +178,7 @@ export function composeFallbackSession(
   return exercises;
 }
 
-function toFallbackExercise(pick: Candidate, role: string): FallbackExercise {
+export function toFallbackExercise(pick: Candidate, role: string): FallbackExercise {
   // Cautions on their own line, so the card can set them apart from the cue.
   const note = [pick.exercise.cues, ...pick.cautions].filter(Boolean).join("\n") || null;
   return {

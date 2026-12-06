@@ -1,4 +1,5 @@
 import { BODY_AREAS, type BodyArea, type Equipment } from "./exercises";
+import { STRENGTHEN_AREAS, type StrengthenArea } from "./strengthen";
 import { normaliseAvoid } from "./avoid";
 import type { MealDefinition } from "./meals";
 import { PLAN_STYLES, type PlanStyle } from "./templates";
@@ -66,6 +67,8 @@ export interface Profile {
   };
   /** Body areas to treat with care in every session, pain or not. */
   protect: BodyArea[];
+  /** Areas to build up with a short block on the days that suit it. */
+  strengthen: StrengthenArea[];
   food: {
     diet: DietRule[];
     /** "Anything else to leave out?", in their words (Phase 18). */
@@ -93,6 +96,7 @@ export const DEFAULT_PROFILE: Profile = {
     equipment: "full_gym",
   },
   protect: [],
+  strengthen: [],
   food: { diet: [], avoid: "", householdSize: 1, habit: "none" },
   journal: { hidden: [], custom: [] },
 };
@@ -142,6 +146,13 @@ export function normaliseProfile(input: unknown): Profile {
       ...new Set(
         (Array.isArray(raw.protect) ? raw.protect : []).filter((area): area is BodyArea =>
           (BODY_AREAS as readonly string[]).includes(area as string),
+        ),
+      ),
+    ],
+    strengthen: [
+      ...new Set(
+        (Array.isArray(raw.strengthen) ? raw.strengthen : []).filter(
+          (area): area is StrengthenArea => (STRENGTHEN_AREAS as readonly string[]).includes(area as string),
         ),
       ),
     ],

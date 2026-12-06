@@ -28,6 +28,7 @@ export async function saveSetup(formData: FormData): Promise<void> {
       equipment: formData.get("equipment"),
     },
     protect: formData.getAll("protect"),
+    strengthen: formData.getAll("strengthen"),
     food: {
       diet: formData.getAll("diet"),
       avoid: formData.get("avoid"),

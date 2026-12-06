@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronDown, ChevronRight, Clock, RefreshCw } from "lucide-react";
 import { listSessionChoices } from "@/ai/generate-day";
@@ -9,6 +10,8 @@ import {
   resuggestSession,
   skipExerciseForNow,
   swapExercise,
+  undoSkip,
+  undoSwap,
   shortenSession,
   skipSession,
   unskipSession,
@@ -53,18 +56,27 @@ const RESUGGEST_NOTICE: Record<string, string> = {
 };
 
 const EXERCISE_NOTICE: Record<string, string> = {
-  swapped: "Swapped for another option in the same slot, just for today.",
+  swapped: "Swapped for another option in the same slot, just for today. Your plans don't change.",
+  restored: "Put back as it was.",
   none: "Nothing else fits that slot today (equipment, or what you're protecting). Keep it light, or skip it for now.",
-  skipped: "Left out for about four weeks, then it comes back. Want it back sooner? It's in Settings.",
+  skipped: "Left out for about four weeks, then it comes back on its own.",
   logged: "Sets are logged for that one, so it stays.",
 };
 
 export default async function WorkoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{ resuggest?: string; date?: string; exercise?: string }>;
+  searchParams: Promise<{
+    resuggest?: string;
+    date?: string;
+    exercise?: string;
+    row?: string;
+    pos?: string;
+    was?: string;
+    kg?: string;
+  }>;
 }) {
-  const { resuggest, date: dateParam, exercise: exerciseNotice } = await searchParams;
+  const { resuggest, date: dateParam, exercise: exerciseNotice, row, pos, was, kg } = await searchParams;
   const today = todayInTimeZone();
   // A past date turns this into the backdating screen — same session,
   // same logger, just not today's.
@@ -91,6 +103,11 @@ export default async function WorkoutPage({
 
   const otherSessions = choices.filter((choice) => choice.key !== workout.rotationKey);
   const included = workout.exercises.filter((e) => e.included);
+  const notice = exerciseNoticeFor(
+    { kind: exerciseNotice, row: Number(row), pos: Number(pos), was, kg: kg ?? "" },
+    included,
+    date,
+  );
   const excluded = workout.exercises.filter((e) => !e.included);
   const shortened = excluded.length > 0;
   const completed = workout.status === "completed";
@@ -151,12 +168,6 @@ export default async function WorkoutPage({
         )}
       </header>
 
-      {exerciseNotice && EXERCISE_NOTICE[exerciseNotice] && (
-        <p className="mb-6 rounded-lg bg-secondary p-4 text-sm">
-          {EXERCISE_NOTICE[exerciseNotice]}
-        </p>
-      )}
-
       {resuggest && RESUGGEST_NOTICE[resuggest] && (
         <p className="mb-6 rounded-lg bg-secondary p-4 text-sm">
           {RESUGGEST_NOTICE[resuggest]}
@@ -202,8 +213,10 @@ export default async function WorkoutPage({
 
       {!isPast && !completed && !skipped && <RestTimer />}
       <ul className="flex flex-col gap-3">
-        {included.map((exercise) => (
-          <li key={exercise.id} id={`exercise-${exercise.id}`} className="scroll-mt-4">
+        {included.map((exercise, index) => (
+          <Fragment key={exercise.id}>
+          {notice && index === notice.at && <ExerciseNotice text={notice.text} undo={notice.undo} />}
+          <li id={`exercise-${exercise.id}`} className="scroll-mt-4">
             <Card className="py-0">
               <CardContent className="p-4">
                 <ExerciseGuide
@@ -287,7 +300,9 @@ export default async function WorkoutPage({
               </CardContent>
             </Card>
           </li>
+          </Fragment>
         ))}
+        {notice && notice.at >= included.length && <ExerciseNotice text={notice.text} undo={notice.undo} />}
       </ul>
 
       {shortened && excluded.length > 0 && (
@@ -451,4 +466,50 @@ function formatPastDate(date: string): string {
     day: "numeric",
     month: "long",
   }).format(new Date(`${date}T00:00:00Z`));
+}
+
+type NoticeParams = { kind?: string; row: number; pos: number; was?: string; kg: string };
+
+/**
+ * Where the swap/skip message sits — in place of the exercise, so it's
+ * in view after the tap — and what its Undo does.
+ */
+function exerciseNoticeFor(
+  params: NoticeParams,
+  included: { id: number; position: number; libraryExerciseId: string | null }[],
+  date: string,
+): { at: number; text: string; undo?: () => Promise<void> } | null {
+  const text = params.kind ? EXERCISE_NOTICE[params.kind] : undefined;
+  if (!text) return null;
+  const byRow = included.findIndex((e) => e.id === params.row);
+  const byWas = included.findIndex((e) => e.libraryExerciseId === params.was);
+  const afterGap = included.findIndex((e) => e.position > params.pos);
+  const at =
+    byRow !== -1
+      ? byRow
+      : params.kind === "skipped"
+        ? afterGap === -1 ? included.length : afterGap
+        : byWas !== -1 ? byWas : 0;
+  const undo =
+    params.kind === "swapped" && params.was && byRow !== -1
+      ? undoSwap.bind(null, date, params.row, params.was, params.kg)
+      : params.kind === "skipped" && params.was
+        ? undoSkip.bind(null, date, params.pos, params.was, params.kg)
+        : undefined;
+  return { at, text, undo };
+}
+
+function ExerciseNotice({ text, undo }: { text: string; undo?: () => Promise<void> }) {
+  return (
+    <li id="exercise-change" className="flex scroll-mt-4 items-center gap-3 rounded-lg bg-secondary p-4 text-sm">
+      <p className="min-w-0 flex-1">{text}</p>
+      {undo && (
+        <form className="shrink-0">
+          <PendingButton pendingLabel="Undoing…" formAction={undo} variant="outline" size="sm" type="submit">
+            Undo
+          </PendingButton>
+        </form>
+      )}
+    </li>
+  );
 }

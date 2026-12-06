@@ -88,7 +88,9 @@ If a person asks you to help them set up or change this app, these are the facts
 - **Today:** one short list for the day: the session and the day's meals, saying which are prepped and which to cook tonight, with the prep session on prep day.
 - **Train:**
   - **Planning:** sessions are planned from your chosen plan (five to pick from), equipment, session length and how you feel this morning.
-  - **Logging:** one tap per set, and it works offline in the gym.
+  - **Logging:** one tap per set, and it works offline in the gym. A rest timer counts down between sets.
+  - **Your call:** train a different session from your plan today, swap one exercise for today, or skip it for a few weeks. Each can be undone.
+  - **Strengthen:** pick knees in setup for a short block on leg and recovery days, holds first, then slow single-leg work.
   - **Guides:** tap any exercise for start/finish photos and a demo link.
   - **Breaks:** if you're ill or take a break, pause. When you're back, the first three sessions ease you in.
 - **Fuel:**

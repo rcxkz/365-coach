@@ -22,6 +22,7 @@ import {
   deleteWorkoutByDate,
   getLastPerformance,
   getRecentRotationKeys,
+  countDaysTrained,
   getWorkoutByDate,
   updateWorkoutExercise,
   listPlannedDates,
@@ -43,9 +44,10 @@ import { composeDay, type DayActionDraft } from "@/domain/compose-day";
 import { availableEquipment, weeklyCeilingReached } from "@/domain/profile";
 import { currentFeeling, describeFeeling } from "@/domain/journal";
 import { addDaysISO, startOfWeekISO, todayInTimeZone } from "@/domain/dates";
-import { composeFallbackSession, pickAlternative } from "@/domain/fallback-plan";
+import { composeFallbackSession, pickAlternative, toFallbackExercise } from "@/domain/fallback-plan";
 import { assessReadiness, type ReadinessAssessment } from "@/domain/readiness";
 import { pickNextSession } from "@/domain/rotation";
+import { KNEE_BLOCK_IDS, kneeStage, strengthenSections, type StrengthenArea } from "@/domain/strengthen";
 import {
   PLANS,
   readinessAllows,
@@ -222,6 +224,37 @@ export async function swapExerciseForToday(
 }
 
 /**
+ * Undo for "not for me" and "skip for now": the exercise as today's
+ * plan would describe it (cue, today's cautions, its usual sets), at
+ * the weight it had. Rules-only and instant.
+ */
+export async function describeForToday(
+  targetDate: string,
+  libraryExerciseId: string,
+  targetWeightKg: number | null,
+): Promise<NewExercise | null> {
+  const workout = await getWorkoutByDate(targetDate);
+  if (!workout) return null;
+  const plan = await buildPlanInputs(targetDate, workout.rotationKey ?? undefined);
+  for (const { section, candidates } of plan.sections) {
+    const candidate = candidates.find((c) => c.exercise.id === libraryExerciseId);
+    if (candidate) return { ...toFallbackExercise(candidate, section.role), targetWeightKg };
+  }
+  // Off today's list since (a new pain flag, say): back as the library has it.
+  const exercise = EXERCISE_LIBRARY.find((e) => e.id === libraryExerciseId);
+  if (!exercise) return null;
+  return {
+    libraryExerciseId,
+    name: exercise.name,
+    targetSets: exercise.setsMin,
+    targetReps: exercise.repsTarget,
+    targetWeightKg,
+    inShortVersion: false,
+    note: exercise.cues,
+  };
+}
+
+/**
  * The week's sessions before `targetDate`: days already trained, plus,
  * when planning ahead, sessions still planned from today on. A planned
  * day in the past that wasn't trained doesn't count — nothing is owed.
@@ -328,14 +361,25 @@ async function buildPlanInputs(
   const template = TEMPLATES_BY_ID.get(entry.templateId);
   if (!template) throw new Error(`Unknown template: ${entry.templateId}`);
 
-  const sections = buildSessionCandidates(template, EXERCISE_LIBRARY, {
+  const gates = {
     painFlags: painSignals,
     readiness: readiness.level,
     // Ruled out for good, or resting after "skip for now".
     excludedExerciseIds: [...ruledOut, ...resting].map((exercise) => exercise.id),
     availableEquipment: availableEquipment(profile.training.equipment),
     protectAreas: profile.protect,
-  });
+  };
+  const sections = buildSessionCandidates(template, EXERCISE_LIBRARY, gates);
+
+  // "Anything to strengthen?": the knee block slots in after the main
+  // work, before core and stretching, through the same gates.
+  const extra = await strengthenBlock(profile.strengthen, template, targetDate, painSignals, gates);
+  if (extra.length > 0) {
+    const at = sections.findIndex(({ section }) =>
+      section.placements.every((placement) => ["core", "cooldown", "restoration"].includes(placement)),
+    );
+    sections.splice(at === -1 ? sections.length : at, 0, ...extra);
+  }
 
   const candidateIds = [
     ...new Set(
@@ -379,6 +423,9 @@ async function buildPlanInputs(
     memories: [
       ...memories.map((memory) => memory.content),
       ...describeFeeling(feeling).map((line) => `Journal today: ${line}`),
+      ...(extra.length > 0
+        ? ["They asked to strengthen their knees: always include the Knee sections, one exercise each, controlled and pain-free."]
+        : []),
     ],
     openPain: painFlags.map(
       (flag) =>
@@ -397,6 +444,25 @@ async function buildPlanInputs(
         : profile.training.sessionMinutes,
     chosen,
   };
+}
+
+/** The strengthen block's sections, each drawn only from its own exercises. */
+async function strengthenBlock(
+  areas: StrengthenArea[],
+  template: SessionTemplate,
+  targetDate: string,
+  painSignals: { location: string; severity: number }[],
+  gates: Parameters<typeof buildSessionCandidates>[2],
+): Promise<SectionCandidates[]> {
+  if (areas.length === 0) return [];
+  const done = await countDaysTrained(KNEE_BLOCK_IDS, addDaysISO(targetDate, -42), targetDate);
+  const stage = kneeStage(done, painSignals.some((flag) => flag.location === "knee"));
+  return strengthenSections(areas, template.id, stage).flatMap(({ section, exerciseIds }) => {
+    const pool = EXERCISE_LIBRARY.filter((exercise) => exerciseIds.includes(exercise.id));
+    return buildSessionCandidates({ ...template, sections: [section] }, pool, gates).filter(
+      ({ candidates }) => candidates.length > 0,
+    );
+  });
 }
 
 /**

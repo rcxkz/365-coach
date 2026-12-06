@@ -355,6 +355,26 @@ export async function deleteUnloggedWorkoutExercise(
   return true;
 }
 
+/** Puts one exercise back into a session at its old place (undo a skip). */
+export async function insertWorkoutExercise(
+  workoutId: number,
+  position: number,
+  exercise: NewExercise,
+): Promise<void> {
+  const db = await getDb();
+  await db.insert(workoutExercises).values({
+    workoutId,
+    position,
+    name: exercise.name,
+    libraryExerciseId: exercise.libraryExerciseId ?? null,
+    targetSets: exercise.targetSets,
+    targetReps: exercise.targetReps,
+    targetWeightKg: exercise.targetWeightKg ?? null,
+    inShortVersion: exercise.inShortVersion ?? false,
+    note: exercise.note ?? null,
+  });
+}
+
 /** Restore the full session. */
 export async function includeAllExercises(workoutId: number): Promise<void> {
   const db = await getDb();
@@ -426,6 +446,32 @@ export async function getLastPerformance(
     }
   }
   return result;
+}
+
+/**
+ * How many days in [from, before) had sets logged on any of these
+ * exercises — e.g. knee sessions banked, to pace the knee block.
+ */
+export async function countDaysTrained(
+  libraryExerciseIds: string[],
+  from: string,
+  before: string,
+): Promise<number> {
+  if (libraryExerciseIds.length === 0) return 0;
+  const db = await getDb();
+  const rows = await db
+    .selectDistinct({ date: workouts.date })
+    .from(setLogs)
+    .innerJoin(workoutExercises, eq(setLogs.exerciseId, workoutExercises.id))
+    .innerJoin(workouts, eq(workoutExercises.workoutId, workouts.id))
+    .where(
+      and(
+        inArray(workoutExercises.libraryExerciseId, libraryExerciseIds),
+        gte(workouts.date, from),
+        lt(workouts.date, before),
+      ),
+    );
+  return rows.length;
 }
 
 export async function setWorkoutStatus(

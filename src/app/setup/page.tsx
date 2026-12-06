@@ -10,6 +10,7 @@ import {
   HOUSEHOLD_OPTIONS,
   MINUTES_OPTIONS,
   PROTECT_OPTIONS,
+  STRENGTHEN_OPTIONS,
   RETURNING_OPTIONS,
 } from "./options";
 import { ChoiceChips } from "@/components/choice-chips";
@@ -172,6 +173,17 @@ export default async function SetupPage({
               multiple
               checked={profile.protect}
               options={PROTECT_OPTIONS}
+            />
+          </Question>
+          <Question
+            title="Anything to strengthen?"
+            hint="Adds a short block to lower-body and recovery days, about three times a week: holds first, then slow single-leg work once a few sessions are in. Looking after an area keeps it safe; this builds it up."
+          >
+            <ChoiceChips
+              name="strengthen"
+              multiple
+              checked={profile.strengthen}
+              options={STRENGTHEN_OPTIONS}
             />
           </Question>
         </section>

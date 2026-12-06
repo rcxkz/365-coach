@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { generateDay, swapExerciseForToday } from "@/ai/generate-day";
+import { describeForToday, generateDay, swapExerciseForToday } from "@/ai/generate-day";
 import {
   upsertExerciseUserState,
 } from "@/data/repos/exercises";
@@ -13,9 +13,11 @@ import {
   deleteUnloggedWorkoutExercise,
   getWorkoutByDate,
   includeAllExercises,
+  insertWorkoutExercise,
   logSet,
   setIncludedExercises,
   setWorkoutStatus,
+  updateWorkoutExercise,
   workoutExerciseExists,
 } from "@/data/repos/workouts";
 import { shortenWorkout } from "@/domain/shorten";
@@ -224,9 +226,15 @@ export async function swapExercise(date: string, workoutExerciseId: number): Pro
   const today = todayInTimeZone();
   const base = workoutPath(date, today);
   const join = base.includes("?") ? "&" : "?";
+  const before = (await getWorkoutByDate(date))?.exercises.find((e) => e.id === workoutExerciseId);
   const result = await swapExerciseForToday(date, workoutExerciseId);
   refresh();
-  redirect(`${base}${join}exercise=${result}#exercise-${workoutExerciseId}`);
+  // What it was, so the notice can offer to put it back.
+  const undo =
+    result === "swapped" && before?.libraryExerciseId
+      ? `&row=${workoutExerciseId}&was=${before.libraryExerciseId}&kg=${before.targetWeightKg ?? ""}`
+      : `&row=${workoutExerciseId}`;
+  redirect(`${base}${join}exercise=${result}${undo}#exercise-change`);
 }
 
 /**
@@ -243,6 +251,7 @@ export async function skipExerciseForNow(
   const today = todayInTimeZone();
   const base = workoutPath(date, today);
   const join = base.includes("?") ? "&" : "?";
+  const before = (await getWorkoutByDate(date))?.exercises.find((e) => e.id === workoutExerciseId);
   const removed = await deleteUnloggedWorkoutExercise(workoutExerciseId);
   if (!removed) redirect(`${base}${join}exercise=logged`);
   await upsertExerciseUserState({
@@ -250,5 +259,60 @@ export async function skipExerciseForNow(
     restUntil: addDaysISO(today, SKIP_FOR_NOW_DAYS),
   });
   refresh();
-  redirect(`${base}${join}exercise=skipped`);
+  redirect(
+    `${base}${join}exercise=skipped&pos=${before?.position ?? 0}&was=${libraryExerciseId}&kg=${before?.targetWeightKg ?? ""}#exercise-change`,
+  );
+}
+
+/** Undo "not for me": the swapped-in exercise goes back to what it was. */
+export async function undoSwap(
+  date: string,
+  workoutExerciseId: number,
+  libraryExerciseId: string,
+  weightKg: string,
+): Promise<void> {
+  await requireSession();
+  const base = workoutPath(date, todayInTimeZone());
+  const join = base.includes("?") ? "&" : "?";
+  const row = (await getWorkoutByDate(date))?.exercises.find((e) => e.id === workoutExerciseId);
+  const was = await describeForToday(date, libraryExerciseId, parseKg(weightKg));
+  // Once sets are logged on the swap, it stays — undoing would lose them.
+  if (row && row.sets.length === 0 && was) {
+    await updateWorkoutExercise(row.id, {
+      libraryExerciseId: was.libraryExerciseId,
+      name: was.name,
+      targetSets: was.targetSets,
+      targetReps: was.targetReps,
+      targetWeightKg: was.targetWeightKg ?? null,
+      note: was.note ?? null,
+    });
+  }
+  refresh();
+  redirect(`${base}${join}exercise=restored&row=${workoutExerciseId}#exercise-change`);
+}
+
+/** Undo "skip for now": back in today's session where it was, and no rest. */
+export async function undoSkip(
+  date: string,
+  position: number,
+  libraryExerciseId: string,
+  weightKg: string,
+): Promise<void> {
+  await requireSession();
+  const base = workoutPath(date, todayInTimeZone());
+  const join = base.includes("?") ? "&" : "?";
+  const workout = await getWorkoutByDate(date);
+  const was = await describeForToday(date, libraryExerciseId, parseKg(weightKg));
+  const already = workout?.exercises.some((e) => e.libraryExerciseId === libraryExerciseId);
+  if (workout && was && !already) {
+    await insertWorkoutExercise(workout.id, position, was);
+  }
+  await upsertExerciseUserState({ exerciseId: libraryExerciseId, restUntil: null });
+  refresh();
+  redirect(`${base}${join}exercise=restored#exercise-change`);
+}
+
+function parseKg(value: string): number | null {
+  const kg = Number.parseFloat(value);
+  return Number.isFinite(kg) && kg > 0 ? kg : null;
 }

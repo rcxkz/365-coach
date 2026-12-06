@@ -69,6 +69,7 @@ export const EXERCISE_PHOTOS: Record<string, string> = {
   rower_steady: "rowing-stationary",
   scapular_pull_up: "scapular-pull-up",
   seated_cable_row: "seated-cable-rows",
+  side_leg_raise: "side-leg-raises",
   side_plank: "side-bridge",
   single_leg_hop_and_stick: "single-leg-hop-progression",
   sled_drag: "sled-drag-harness",
